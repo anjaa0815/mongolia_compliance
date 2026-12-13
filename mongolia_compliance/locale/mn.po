@@ -4080,6 +4080,30 @@ msgstr "Компани гүйлгээгүй үед дээр сонгосон т�
 msgid "Mongolian Chart of Accounts Installed"
 msgstr "Монгол дансны төлөвлөгөө суусан"
 
+msgid "Mongolia Payroll"
+msgstr "Монгол цалин"
+
+msgid "Mongolia Payroll Settings"
+msgstr "Монгол цалингийн тохиргоо"
+
+msgid "Mongolia NDSH Risk Class"
+msgstr "НДШ-ийн эрсдэлийн зэрэг"
+
+msgid "Mongolia PIT Slab"
+msgstr "ХХОАТ-ын шатлал"
+
+msgid "Mongolia PIT Credit Slab"
+msgstr "ХХОАТ-ын хөнгөлөлтийн шатлал"
+
+msgid "Row {0}: upper amount must be greater than the lower amount"
+msgstr "Мөр {0}: дээд дүн доод дүнгээс их байх ёстой"
+
+msgid "Please select year and month"
+msgstr "Он, сарыг сонгоно уу"
+
+msgid "Unknown report {0}"
+msgstr "Тодорхойгүй тайлан {0}"
+
 msgid "Perpetual inventory is required for companies in Mongolia."
 msgstr "Монголд бүртгэлтэй компани бараа материалыг тасралтгүй бүртгэлийн системээр хөтлөх ёстой."
 
@@ -4169,3 +4193,24 @@ msgstr "Бараа салбар хооронд шилжиж байгаа тул 
 
 msgid "End Transit"
 msgstr "Замаас хүлээн авах"
+
+msgid "Mongolia Accounting Settings"
+msgstr "Монгол санхүүгийн тохиргоо"
+
+msgid "Optional Features"
+msgstr "Нэмэлт боломжууд"
+
+msgid "Features a newly opened company usually does not need yet. Turning one off keeps its data and can be undone."
+msgstr "Шинээр нээгдсэн компанид эхэндээ шаардлагагүй боломжууд. Унтраахад өгөгдөл устахгүй, дахин асааж болно."
+
+msgid "Route Branch Transfers Through Transit"
+msgstr "Салбар хоорондын шилжүүлгийг замд яваа агуулахаар дамжуулах"
+
+msgid "Send Material Transfers between warehouses of different branches to the in-transit warehouse first."
+msgstr "Өөр салбарын агуулах хоорондын шилжүүлгийг эхлээд замд яваа барааны агуулахад оруулна."
+
+msgid "Enable Import Charges on Landed Cost Voucher"
+msgstr "Импортын зардлын төрлийг идэвхжүүлэх"
+
+msgid "Fill landed cost accounts 6105-6110 from the Import Charge type. Customs VAT is always kept out of item cost."
+msgstr "Импортын зардлын төрлөөс 6105-6110 дансыг бөглөнө. Гаалийн НӨАТ ямар ч үед барааны өртөгт орохгүй."

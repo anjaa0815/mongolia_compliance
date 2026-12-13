@@ -13,6 +13,12 @@ def after_migrate():
 	make_custom_fields()
 	sync_report_templates()
 
+	from mongolia_compliance.mongolia_accounting.doctype.mongolia_accounting_settings.mongolia_accounting_settings import (
+		sync_feature_fields,
+	)
+
+	sync_feature_fields()
+
 	from mongolia_compliance.mongolia_accounting.landed_cost import create_import_charge_accounts
 	from mongolia_compliance.mongolia_accounting.setup import setup_tax_withholding_categories
 	from mongolia_compliance.mongolia_accounting.transit import setup_transit_warehouse
@@ -22,6 +28,10 @@ def after_migrate():
 		setup_transit_warehouse(company)
 		if frappe.get_cached_value("Company", company, "mn_chart_installed"):
 			create_import_charge_accounts(company)
+
+	from mongolia_compliance.mongolia_payroll.install import setup as setup_payroll
+
+	setup_payroll()
 
 
 def sync_report_templates():

@@ -8,11 +8,17 @@ the goods from transit into the destination warehouse kept on each row.
 import frappe
 from frappe import _
 
+from mongolia_compliance.mongolia_accounting.doctype.mongolia_accounting_settings.mongolia_accounting_settings import (
+	is_enabled,
+)
+
 TRANSIT_WAREHOUSE_NAME = "Замд яваа бараа"
 
 
 def before_validate_stock_entry(doc, method=None):
 	if doc.purpose != "Material Transfer" or not is_mongolian(doc.company):
+		return
+	if not is_enabled("enable_transit_transfers"):
 		return
 
 	if doc.outgoing_stock_entry:
@@ -82,6 +88,8 @@ def get_transit_warehouse(company, source_warehouse=None):
 
 def setup_transit_warehouse(company):
 	"""Make sure a Mongolian company has a default in-transit warehouse."""
+	if not is_enabled("enable_transit_transfers"):
+		return
 	if frappe.get_cached_value("Company", company, "default_in_transit_warehouse"):
 		return
 

@@ -10,6 +10,10 @@ import re
 import frappe
 from frappe import _
 
+from mongolia_compliance.mongolia_accounting.doctype.mongolia_accounting_settings.mongolia_accounting_settings import (
+	is_enabled,
+)
+
 # charge type -> (account number, account name) in the Mongolian chart, all under group "6"
 IMPORT_CHARGES = {
 	"Customs Duty": ("6105", "Гаалийн албан татвар"),
@@ -24,7 +28,7 @@ VAT_PATTERN = re.compile(r"\b(нөат|vat)", re.IGNORECASE)
 
 
 def before_validate(doc, method=None):
-	if not is_mongolian(doc.company):
+	if not is_mongolian(doc.company) or not is_enabled("enable_import_charges"):
 		return
 
 	for row in doc.taxes:
@@ -58,7 +62,7 @@ def get_import_charge_account(company: str, charge: str):
 
 
 def find_import_charge_account(company, charge):
-	if charge not in IMPORT_CHARGES:
+	if charge not in IMPORT_CHARGES or not is_enabled("enable_import_charges"):
 		return None
 	return get_account_by_number(company, IMPORT_CHARGES[charge][0]) or get_account_by_number(company, "6102")
 
@@ -84,6 +88,8 @@ def is_mongolian(company):
 
 def create_import_charge_accounts(company):
 	"""Add the import cost accounts to a company that already has the Mongolian chart."""
+	if not is_enabled("enable_import_charges"):
+		return
 	parent = frappe.db.get_value("Account", {"company": company, "account_number": "6", "is_group": 1})
 	if not parent:
 		return
