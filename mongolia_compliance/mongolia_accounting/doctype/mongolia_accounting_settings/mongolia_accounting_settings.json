@@ -1,0 +1,64 @@
+{
+ "actions": [],
+ "creation": "2026-12-13 16:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "features_section",
+  "enable_transit_transfers",
+  "enable_import_charges"
+ ],
+ "fields": [
+  {
+   "fieldname": "features_section",
+   "fieldtype": "Section Break",
+   "label": "Optional Features",
+   "description": "Features a newly opened company usually does not need yet. Turning one off keeps its data and can be undone."
+  },
+  {
+   "default": "0",
+   "fieldname": "enable_transit_transfers",
+   "fieldtype": "Check",
+   "label": "Route Branch Transfers Through Transit",
+   "description": "Send Material Transfers between warehouses of different branches to the in-transit warehouse first."
+  },
+  {
+   "default": "0",
+   "fieldname": "enable_import_charges",
+   "fieldtype": "Check",
+   "label": "Enable Import Charges on Landed Cost Voucher",
+   "description": "Fill landed cost accounts 6105-6110 from the Import Charge type. Customs VAT is always kept out of item cost."
+  }
+ ],
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-12-13 16:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Mongolia Accounting",
+ "name": "Mongolia Accounting Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "role": "Accounts Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

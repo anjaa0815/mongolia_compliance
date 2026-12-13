@@ -16,6 +16,7 @@ doctype_js = {
 	"Customer": "public/js/customer.js",
 	"Sales Invoice": "public/js/invoice.js",
 	"POS Invoice": "public/js/invoice.js",
+	"Landed Cost Voucher": "public/js/landed_cost_voucher.js",
 }
 
 # Mongolia Payroll: make the mn_* helpers callable from Salary Component formulas.
@@ -24,7 +25,24 @@ before_job = ["mongolia_compliance.mongolia_payroll.formula.register"]
 
 doc_events = {
 	"Company": {
-		"on_update": "mongolia_compliance.mongolia_accounting.setup.on_company_update",
+		"validate": "mongolia_compliance.mongolia_accounting.stock.validate_company",
+		"on_update": [
+			"mongolia_compliance.mongolia_accounting.setup.on_company_update",
+			"mongolia_compliance.mongolia_accounting.transit.on_company_update",
+		],
+	},
+	"Stock Settings": {
+		"validate": "mongolia_compliance.mongolia_accounting.stock.validate_stock_settings",
+	},
+	"Item": {
+		"validate": "mongolia_compliance.mongolia_accounting.stock.validate_item",
+	},
+	"Stock Entry": {
+		"before_validate": "mongolia_compliance.mongolia_accounting.transit.before_validate_stock_entry",
+	},
+	"Landed Cost Voucher": {
+		"before_validate": "mongolia_compliance.mongolia_accounting.landed_cost.before_validate",
+		"validate": "mongolia_compliance.mongolia_accounting.landed_cost.validate",
 	},
 	"Sales Invoice": {
 		"on_submit": "mongolia_compliance.e_barimt.ebarimt.on_submit",
