@@ -1,7 +1,16 @@
 import frappe
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
+from frappe.utils import getdate
 
-from .calculator import default_pit_credit_slabs, default_pit_slabs
+from .calculator import (
+	NDSH_CHANGES_2027,
+	PIT_2027,
+	PIT_2028,
+	default_pit_credit_slabs,
+	default_pit_slabs,
+	pit_slabs_2027,
+	pit_slabs_2028,
+)
 
 SETTINGS = "Mongolia Payroll Settings"
 RISK_CLASS = "Mongolia NDSH Risk Class"
@@ -49,7 +58,7 @@ COMPONENTS = [
 		"НДШ (ажилтан)",
 		"NDSH",
 		"Deduction",
-		"mn_ndsh_employee(gross_pay)",
+		"mn_ndsh_employee(gross_pay, start_date)",
 		"",
 		0,
 		"Даатгуулагчийн шимтгэл 11.5% (тэтгэвэр 8.5, тэтгэмж 0.8, ажилгүйдэл 0.2, ЭМД 2.0), дээд хязгаартай.",
@@ -58,19 +67,19 @@ COMPONENTS = [
 		"ХХОАТ",
 		"PIT",
 		"Deduction",
-		"mn_pit(gross_pay, NDSH)",
+		"mn_pit(gross_pay, NDSH, start_date)",
 		"",
 		0,
-		"(Цалин - НДШ) шатласан хувиар, сар бүрийн хөнгөлөлтийг хассан.",
+		"(Цалин - НДШ) шатласан хувиар, хүчинтэй бол сар бүрийн хөнгөлөлтийг хассан (2027 оноос хөнгөлөлтгүй).",
 	),
 	(
 		"НДШ (ажил олгогч)",
 		"NDSH_ER",
 		EMPLOYER_CONTRIBUTION,
-		"mn_ndsh_employer(gross_pay, company)",
+		"mn_ndsh_employer(gross_pay, company, start_date)",
 		"",
 		0,
-		"Ажил олгогчийн шимтгэл 12.5%-14.5%, компанийн эрсдэлийн зэргээс хамаарна.",
+		"Ажил олгогчийн шимтгэл компанийн эрсдэлийн зэргээс хамаарна (2026 он: 12.5-14.5%, 2027 оноос: 12.4-14.3%).",
 	),
 ]
 
@@ -80,7 +89,9 @@ def setup():
 	make_custom_fields()
 	make_risk_classes()
 	make_settings()
+	add_rate_changes_2027()
 	make_salary_components()
+	update_dated_formulas()
 
 
 def make_custom_fields():
@@ -187,6 +198,86 @@ def make_settings():
 		)
 	settings.flags.ignore_permissions = True
 	settings.save()
+
+
+def add_rate_changes_2027():
+	"""Add the 2027/2028 PIT slabs and 2027 НДШ rates as date-effective rows (once).
+
+	Existing rows are left alone, so slips before 2027 keep the old rates and anything the
+	user already entered for these dates wins.
+	"""
+	settings = frappe.get_single(SETTINGS)
+	if not settings.pit_slabs and not settings.pit_credit_slabs:
+		return  # make_settings() has not run
+
+	changed = False
+	for effective_from, slabs in ((PIT_2027, pit_slabs_2027()), (PIT_2028, pit_slabs_2028())):
+		if any(getdate(r.effective_from) == effective_from for r in settings.pit_slabs if r.effective_from):
+			continue
+		for slab in slabs:
+			settings.append(
+				"pit_slabs",
+				{
+					"effective_from": effective_from,
+					"from_amount": slab.from_amount,
+					"to_amount": slab.to_amount,
+					"rate": slab.value,
+				},
+			)
+		changed = True
+
+	# Tax credits end in 2027: one zero row makes an empty version from that date.
+	if not any(getdate(r.effective_from) == PIT_2027 for r in settings.pit_credit_slabs if r.effective_from):
+		settings.append(
+			"pit_credit_slabs",
+			{"effective_from": PIT_2027, "from_amount": 0, "to_amount": 0, "credit_amount": 0},
+		)
+		changed = True
+
+	existing = {
+		(getdate(r.effective_from), r.parameter, r.risk_class or None)
+		for r in settings.get("rate_changes") or []
+		if r.effective_from
+	}
+	for parameter, risk_class, value in NDSH_CHANGES_2027:
+		if risk_class and not frappe.db.exists(RISK_CLASS, risk_class):
+			continue
+		if (PIT_2027, parameter, risk_class) in existing:
+			continue
+		settings.append(
+			"rate_changes",
+			{
+				"effective_from": PIT_2027,
+				"parameter": parameter,
+				"risk_class": risk_class,
+				"value": value,
+				"note": "НДШ-ийн хуулийн нэмэлт, өөрчлөлт (2026-06-26)",
+			},
+		)
+		changed = True
+
+	if changed:
+		settings.flags.ignore_permissions = True
+		settings.save()
+
+
+# Formulas written before the rates became date-effective -> formulas that pass the slip date.
+DATED_FORMULAS = {
+	"mn_ndsh_employee(gross_pay)": "mn_ndsh_employee(gross_pay, start_date)",
+	"mn_pit(gross_pay, NDSH)": "mn_pit(gross_pay, NDSH, start_date)",
+	"mn_ndsh_employer(gross_pay, company)": "mn_ndsh_employer(gross_pay, company, start_date)",
+}
+
+
+def update_dated_formulas():
+	"""Point unchanged default formulas at the slip date, in components and salary structures."""
+	for old, new in DATED_FORMULAS.items():
+		for name in frappe.get_all("Salary Component", filters={"formula": old}, pluck="name"):
+			frappe.db.set_value("Salary Component", name, "formula", new, update_modified=False)
+		for name in frappe.get_all(
+			"Salary Detail", filters={"parenttype": "Salary Structure", "formula": old}, pluck="name"
+		):
+			frappe.db.set_value("Salary Detail", name, "formula", new, update_modified=False)
 
 
 def component_type(type_):

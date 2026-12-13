@@ -5,7 +5,8 @@ All rates are percentages (8.5 means 8.5%) and all amounts are monthly tugriks.
 
 Legal basis:
 - Нийгмийн даатгалын тухай хууль: шимтгэлийн хувь, дээд хязгаар (хөдөлмөрийн хөлсний доод хэмжээ x 10).
-- Хувь хүний орлогын албан татварын тухай хууль: шатлалтай хувь, сар бүрийн татварын хөнгөлөлт.
+- Хувь хүний орлогын албан татварын тухай хууль: шатлалтай хувь, сар бүрийн татварын хөнгөлөлт
+  (2027-01-01-нээс 0% шатлал нэмэгдэж, хөнгөлөлт хүчингүй болно).
 - Хөдөлмөрийн тухай хууль: илүү цаг, баярын өдрийн ажил, ээлжийн амралтын олговор.
 """
 
@@ -53,6 +54,73 @@ def default_pit_credit_slabs() -> list[Slab]:
 		Slab(2_000_000, 2_500_000, 12_000),
 		Slab(2_500_000, 3_000_000, 10_000),
 	]
+
+
+# Хувь хүний орлогын албан татварын тухай хуулийн 2026-06-26-ны нэмэлт, өөрчлөлт.
+# Сарын дүнгээр (жилийн 9,504,000 / 120 сая / 180 сая / 24 саяыг 12-т хуваасан).
+# 2027-01-01-нээс сар бүрийн татварын хөнгөлөлт хүчингүй болно.
+PIT_2027 = datetime.date(2027, 1, 1)
+PIT_2028 = datetime.date(2028, 1, 1)
+
+
+def pit_slabs_2027() -> list[Slab]:
+	return [
+		Slab(0, 792_000, 0),
+		Slab(792_000, 10_000_000, 10),
+		Slab(10_000_000, 15_000_000, 15),
+		Slab(15_000_000, 0, 20),
+	]
+
+
+def pit_slabs_2028() -> list[Slab]:
+	return [
+		Slab(0, 792_000, 0),
+		Slab(792_000, 2_000_000, 1),
+		Slab(2_000_000, 10_000_000, 10),
+		Slab(10_000_000, 15_000_000, 15),
+		Slab(15_000_000, 0, 20),
+	]
+
+
+# Нийгмийн даатгалын тухай хуулийн нэмэлт, өөрчлөлт, 2027-01-01-нээс:
+# (parameter, risk class or None, value)
+NDSH_CHANGES_2027 = [
+	("employer_unemployment_rate", None, 0.6),
+	("accident_rate", "I зэрэг", 0.3),
+	("accident_rate", "II зэрэг", 1.2),
+	("accident_rate", "III зэрэг", 2.2),
+]
+
+
+def effective_rows(rows, date, key=lambda row: row.effective_from):
+	"""Rows of the latest version in force on `date`.
+
+	Each row carries an effective-from date (None = the original version). Rows that share a
+	date form one version; the version with the latest date not after `date` wins.
+	"""
+	if not rows:
+		return []
+	floor = datetime.date.min
+	versions = {key(row) or floor for row in rows}
+	in_force = [v for v in versions if date is None or v <= date] or [min(versions)]
+	current = max(in_force)
+	return [row for row in rows if (key(row) or floor) == current]
+
+
+def effective_value(changes, parameter, date, default, risk_class=None):
+	"""Latest value of `parameter` changed on or before `date`, else `default`.
+
+	`changes` are (effective_from, parameter, risk_class, value) tuples.
+	"""
+	best = None
+	for effective_from, name, change_risk_class, value in changes:
+		if name != parameter or (risk_class or None) != (change_risk_class or None):
+			continue
+		if date is not None and effective_from > date:
+			continue
+		if best is None or effective_from >= best[0]:
+			best = (effective_from, value)
+	return best[1] if best else default
 
 
 @dataclass

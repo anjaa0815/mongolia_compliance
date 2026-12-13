@@ -53,9 +53,9 @@ def get_employee_rows(filters) -> list[dict]:
 		key = (d.parent, d.abbr)
 		amounts[key] = amounts.get(key, 0) + flt(d.amount)
 
-	rules = get_rules()
+	rules = get_rules(from_date)
 	employee_rate = rules.employee_total_rate
-	employer_rates = rules.employer_rates_for(get_accident_rate(company))
+	employer_rates = rules.employer_rates_for(get_accident_rate(company, from_date))
 
 	by_employee = {}
 	for slip in slips:

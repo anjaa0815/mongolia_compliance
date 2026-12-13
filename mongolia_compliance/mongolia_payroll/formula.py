@@ -7,50 +7,83 @@ below to that dict, so the same formula works in the Salary Structure Assignment
 and background job through the `before_request` / `before_job` hooks.
 
 Example formulas (see install.py for the full structure):
-    НДШ (ажилтан):      mn_ndsh_employee(gross_pay)
-    ХХОАТ:              mn_pit(gross_pay, NDSH)
-    НДШ (ажил олгогч):  mn_ndsh_employer(gross_pay, company)
+    НДШ (ажилтан):      mn_ndsh_employee(gross_pay, start_date)
+    ХХОАТ:              mn_pit(gross_pay, NDSH, start_date)
+    НДШ (ажил олгогч):  mn_ndsh_employer(gross_pay, company, start_date)
+
+The optional date picks the rates in force for the slip's period (rate changes and PIT slabs
+are date-effective in Mongolia Payroll Settings). Without it, today's rates apply.
 """
 
 import frappe
-from frappe.utils import add_months, flt, get_first_day, get_last_day, getdate
+from frappe.utils import add_months, flt, get_first_day, get_last_day, getdate, today
 
-from .calculator import ACCIDENT, PayrollRules, Slab, average_daily_wage, norm_working_days
+from .calculator import (
+	ACCIDENT,
+	PayrollRules,
+	Slab,
+	average_daily_wage,
+	effective_rows,
+	effective_value,
+	norm_working_days,
+)
 
 SETTINGS = "Mongolia Payroll Settings"
 RISK_CLASS = "Mongolia NDSH Risk Class"
 
 
-def get_rules() -> PayrollRules:
+def _date(value):
+	return getdate(value) if value else None
+
+
+def _rate_changes(settings):
+	return [
+		(getdate(r.effective_from), r.parameter, r.risk_class, flt(r.value))
+		for r in settings.get("rate_changes") or []
+		if r.effective_from and r.parameter
+	]
+
+
+def get_rules(date=None) -> PayrollRules:
 	rules = PayrollRules()
 	if not frappe.db.exists("DocType", SETTINGS):
 		return rules
 
+	date = getdate(date or today())
 	s = frappe.get_cached_doc(SETTINGS)
-	if flt(s.minimum_wage):
-		rules.minimum_wage = flt(s.minimum_wage)
-	if flt(s.ceiling_multiplier):
-		rules.ceiling_multiplier = flt(s.ceiling_multiplier)
+	changes = _rate_changes(s)
+
+	def value(fieldname):
+		return effective_value(changes, fieldname, date, flt(s.get(fieldname)))
+
+	if value("minimum_wage"):
+		rules.minimum_wage = value("minimum_wage")
+	if value("ceiling_multiplier"):
+		rules.ceiling_multiplier = value("ceiling_multiplier")
 
 	rules.employee_rates = {
-		"pension": flt(s.employee_pension_rate),
-		"benefit": flt(s.employee_benefit_rate),
+		"pension": value("employee_pension_rate"),
+		"benefit": value("employee_benefit_rate"),
 		"accident": 0.0,
-		"unemployment": flt(s.employee_unemployment_rate),
-		"health": flt(s.employee_health_rate),
+		"unemployment": value("employee_unemployment_rate"),
+		"health": value("employee_health_rate"),
 	}
 	rules.employer_rates = {
-		"pension": flt(s.employer_pension_rate),
-		"benefit": flt(s.employer_benefit_rate),
+		"pension": value("employer_pension_rate"),
+		"benefit": value("employer_benefit_rate"),
 		"accident": rules.employer_rates[ACCIDENT],
-		"unemployment": flt(s.employer_unemployment_rate),
-		"health": flt(s.employer_health_rate),
+		"unemployment": value("employer_unemployment_rate"),
+		"health": value("employer_health_rate"),
 	}
-	if s.pit_slabs:
-		rules.pit_slabs = [Slab(flt(r.from_amount), flt(r.to_amount), flt(r.rate)) for r in s.pit_slabs]
+	pit_slabs = effective_rows(s.pit_slabs, date, key=lambda r: _date(r.effective_from))
+	if pit_slabs:
+		rules.pit_slabs = [Slab(flt(r.from_amount), flt(r.to_amount), flt(r.rate)) for r in pit_slabs]
 	if s.pit_credit_slabs:
+		credit_slabs = effective_rows(s.pit_credit_slabs, date, key=lambda r: _date(r.effective_from))
 		rules.pit_credit_slabs = [
-			Slab(flt(r.from_amount), flt(r.to_amount), flt(r.credit_amount)) for r in s.pit_credit_slabs
+			Slab(flt(r.from_amount), flt(r.to_amount), flt(r.credit_amount))
+			for r in credit_slabs
+			if flt(r.credit_amount)
 		]
 	rules.daily_hours = flt(s.daily_hours) or rules.daily_hours
 	rules.overtime_multiplier = flt(s.overtime_multiplier) or rules.overtime_multiplier
@@ -58,14 +91,19 @@ def get_rules() -> PayrollRules:
 	return rules
 
 
-def get_accident_rate(company: str | None) -> float | None:
+def get_accident_rate(company: str | None, date=None) -> float | None:
 	"""ҮОМШӨ-ийн ажил олгогчийн хувь: компанийн эрсдэлийн зэрэг, эсвэл тохиргооны үндсэн зэрэг."""
 	risk_class = company and frappe.get_cached_value("Company", company, "mn_ndsh_risk_class")
-	if not risk_class and frappe.db.exists("DocType", SETTINGS):
+	has_settings = frappe.db.exists("DocType", SETTINGS)
+	if not risk_class and has_settings:
 		risk_class = frappe.db.get_single_value(SETTINGS, "default_risk_class")
-	if risk_class:
-		return flt(frappe.get_cached_value(RISK_CLASS, risk_class, "accident_rate"))
-	return None
+	if not risk_class:
+		return None
+	rate = flt(frappe.get_cached_value(RISK_CLASS, risk_class, "accident_rate"))
+	if has_settings:
+		changes = _rate_changes(frappe.get_cached_doc(SETTINGS))
+		rate = effective_value(changes, "accident_rate", getdate(date or today()), rate, risk_class)
+	return rate
 
 
 def _norm_days(start_date, employee=None, company=None) -> int:
@@ -92,28 +130,28 @@ def _norm_days(start_date, employee=None, company=None) -> int:
 # --- formula helpers ---------------------------------------------------------
 
 
-def mn_ndsh_base(wage):
+def mn_ndsh_base(wage, date=None):
 	"""Шимтгэл ногдуулах орлого (дээд хязгаартай)."""
-	return get_rules().ndsh_base(wage)
+	return get_rules(date).ndsh_base(wage)
 
 
-def mn_ndsh_employee(wage):
+def mn_ndsh_employee(wage, date=None):
 	"""Ажилтнаас суутгах НДШ (11.5%, дээд хязгаартай)."""
-	return get_rules().ndsh_employee(wage)
+	return get_rules(date).ndsh_employee(wage)
 
 
-def mn_ndsh_employer(wage, company=None):
-	"""Ажил олгогчийн НДШ (12.5%-14.5%, компанийн эрсдэлийн зэргээс хамаарна)."""
-	return get_rules().ndsh_employer(wage, get_accident_rate(company))
+def mn_ndsh_employer(wage, company=None, date=None):
+	"""Ажил олгогчийн НДШ (компанийн эрсдэлийн зэрэг болон огнооноос хамаарна)."""
+	return get_rules(date).ndsh_employer(wage, get_accident_rate(company, date))
 
 
-def mn_pit(wage, ndsh_employee=0):
-	"""ХХОАТ: шатласан хувь, сар бүрийн хөнгөлөлтийг хассан."""
-	return get_rules().pit(wage, ndsh_employee)
+def mn_pit(wage, ndsh_employee=0, date=None):
+	"""ХХОАТ: шатласан хувь, хүчинтэй бол сар бүрийн хөнгөлөлтийг хассан."""
+	return get_rules(date).pit(wage, ndsh_employee)
 
 
-def mn_pit_credit(wage):
-	return get_rules().pit_credit(wage)
+def mn_pit_credit(wage, date=None):
+	return get_rules(date).pit_credit(wage)
 
 
 def mn_norm_days(start_date, employee=None, company=None):
@@ -124,14 +162,16 @@ def mn_overtime_pay(monthly_salary, start_date, hours, employee=None, company=No
 	"""Илүү цагийн хөлс = цагийн цалин x цаг x 1.5."""
 	if not flt(hours):
 		return 0
-	return get_rules().overtime_pay(monthly_salary, _norm_days(start_date, employee, company), hours)
+	return get_rules(start_date).overtime_pay(
+		monthly_salary, _norm_days(start_date, employee, company), hours
+	)
 
 
 def mn_holiday_pay(monthly_salary, start_date, hours, employee=None, company=None):
 	"""Нийтээр амрах баярын өдөр ажилласан цагийн хөлс = цагийн цалин x цаг x 2.0."""
 	if not flt(hours):
 		return 0
-	return get_rules().holiday_pay(monthly_salary, _norm_days(start_date, employee, company), hours)
+	return get_rules(start_date).holiday_pay(monthly_salary, _norm_days(start_date, employee, company), hours)
 
 
 def mn_vacation_pay(employee, days, start_date, monthly_salary=0, months=12):
@@ -156,7 +196,7 @@ def mn_vacation_pay(employee, days, start_date, monthly_salary=0, months=12):
 	daily = average_daily_wage(flt(total_wage), flt(total_days))
 	if not daily:
 		daily = average_daily_wage(flt(monthly_salary), _norm_days(start_date, employee))
-	return get_rules().vacation_pay(daily, days)
+	return get_rules(start_date).vacation_pay(daily, days)
 
 
 FORMULA_FUNCTIONS = {

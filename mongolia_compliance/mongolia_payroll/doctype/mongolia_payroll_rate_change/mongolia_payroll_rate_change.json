@@ -1,0 +1,65 @@
+{
+ "actions": [],
+ "creation": "2026-12-13 12:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "effective_from",
+  "parameter",
+  "risk_class",
+  "value",
+  "note"
+ ],
+ "fields": [
+  {
+   "fieldname": "effective_from",
+   "fieldtype": "Date",
+   "label": "Хүчинтэй огноо",
+   "in_list_view": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "parameter",
+   "fieldtype": "Select",
+   "label": "Үзүүлэлт",
+   "options": "minimum_wage\nceiling_multiplier\nemployee_pension_rate\nemployee_benefit_rate\nemployee_unemployment_rate\nemployee_health_rate\nemployer_pension_rate\nemployer_benefit_rate\nemployer_unemployment_rate\nemployer_health_rate\naccident_rate",
+   "in_list_view": 1,
+   "reqd": 1,
+   "description": "accident_rate нь ҮОМШӨ-ийн ажил олгогчийн хувь, эрсдэлийн зэрэг заана."
+  },
+  {
+   "fieldname": "risk_class",
+   "fieldtype": "Link",
+   "label": "Эрсдэлийн зэрэг",
+   "options": "Mongolia NDSH Risk Class",
+   "in_list_view": 1,
+   "depends_on": "eval:doc.parameter=='accident_rate'",
+   "mandatory_depends_on": "eval:doc.parameter=='accident_rate'"
+  },
+  {
+   "fieldname": "value",
+   "fieldtype": "Float",
+   "label": "Утга",
+   "in_list_view": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "note",
+   "fieldtype": "Data",
+   "label": "Эх сурвалж / тайлбар"
+  }
+ ],
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-13 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Mongolia Payroll",
+ "name": "Mongolia Payroll Rate Change",
+ "owner": "Administrator",
+ "permissions": [],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

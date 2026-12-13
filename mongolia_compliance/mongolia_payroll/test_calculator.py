@@ -8,9 +8,17 @@ from io import BytesIO
 
 from mongolia_compliance.mongolia_payroll.calculator import (
 	ACCIDENT,
+	PIT_2027,
+	PIT_2028,
 	PayrollRules,
+	Slab,
 	average_daily_wage,
+	default_pit_slabs,
+	effective_rows,
+	effective_value,
 	norm_working_days,
+	pit_slabs_2027,
+	pit_slabs_2028,
 )
 
 rules = PayrollRules()  # 792,000₮ доод хэмжээ, дээд хязгаар 7,920,000₮
@@ -55,6 +63,72 @@ class TestPIT(unittest.TestCase):
 
 	def test_never_negative(self):
 		self.assertEqual(rules.pit(100_000, 11_500), 0)
+
+
+class Row:
+	def __init__(self, effective_from, slab):
+		self.effective_from = effective_from
+		self.slab = slab
+
+
+class TestDateEffective(unittest.TestCase):
+	rows = (
+		[Row(None, s) for s in default_pit_slabs()]
+		+ [Row(PIT_2027, s) for s in pit_slabs_2027()]
+		+ [Row(PIT_2028, s) for s in pit_slabs_2028()]
+	)
+
+	def slabs_on(self, date):
+		return [r.slab for r in effective_rows(self.rows, date)]
+
+	def test_picks_version_in_force(self):
+		self.assertEqual(self.slabs_on(datetime.date(2026, 12, 31)), default_pit_slabs())
+		self.assertEqual(self.slabs_on(PIT_2027), pit_slabs_2027())
+		self.assertEqual(self.slabs_on(datetime.date(2027, 6, 1)), pit_slabs_2027())
+		self.assertEqual(self.slabs_on(datetime.date(2028, 3, 1)), pit_slabs_2028())
+
+	def test_dated_rows_only(self):
+		rows = [Row(PIT_2027, Slab(0, 0, 0))]
+		# before the first version the earliest version still applies
+		self.assertEqual(len(effective_rows(rows, datetime.date(2026, 1, 1))), 1)
+		self.assertEqual(effective_rows([], PIT_2027), [])
+
+	def test_effective_value(self):
+		changes = [
+			(PIT_2027, "employer_unemployment_rate", None, 0.6),
+			(PIT_2027, "accident_rate", "I зэрэг", 0.3),
+		]
+		dec_2026 = datetime.date(2026, 12, 1)
+		self.assertEqual(effective_value(changes, "employer_unemployment_rate", dec_2026, 0.5), 0.5)
+		self.assertEqual(effective_value(changes, "employer_unemployment_rate", PIT_2027, 0.5), 0.6)
+		self.assertEqual(effective_value(changes, "accident_rate", PIT_2027, 0.5, "I зэрэг"), 0.3)
+		self.assertEqual(effective_value(changes, "accident_rate", PIT_2027, 1.5, "II зэрэг"), 1.5)
+
+
+class TestPIT2027(unittest.TestCase):
+	rules = PayrollRules(pit_slabs=pit_slabs_2027(), pit_credit_slabs=[])
+
+	def test_zero_band_and_no_credit(self):
+		self.assertEqual(self.rules.pit(792_000 + 103_500, 103_500), 0)
+		wage = 2_000_000
+		ndsh = self.rules.ndsh_employee(wage)  # 230,000
+		# (2,000,000 - 230,000 - 792,000) x 10%
+		self.assertEqual(self.rules.pit(wage, ndsh), 97_800)
+
+	def test_top_bands(self):
+		# 9,208,000 x 10% + 5,000,000 x 15% + 4,000,000 x 20%
+		self.assertEqual(self.rules.pit_before_credit(19_000_000), 920_800 + 750_000 + 800_000)
+
+	def test_2028_one_percent_band(self):
+		rules = PayrollRules(pit_slabs=pit_slabs_2028(), pit_credit_slabs=[])
+		# (2,000,000 - 792,000) x 1% + 1,000,000 x 10%
+		self.assertEqual(rules.pit_before_credit(3_000_000), 12_080 + 100_000)
+
+	def test_employer_2027_totals(self):
+		for accident, total in ((0.3, 12.4), (1.2, 13.3), (2.2, 14.3)):
+			rules = PayrollRules()
+			rules.employer_rates["unemployment"] = 0.6
+			self.assertAlmostEqual(rules.ndsh_employer(1_000_000, accident), total * 10_000)
 
 
 class TestLabourLaw(unittest.TestCase):

@@ -24,6 +24,8 @@
   "pit_slabs",
   "pit_column",
   "pit_credit_slabs",
+  "rate_changes_section",
+  "rate_changes",
   "labour_section",
   "daily_hours",
   "overtime_multiplier",
@@ -153,6 +155,18 @@
    "options": "Mongolia PIT Credit Slab"
   },
   {
+   "fieldname": "rate_changes_section",
+   "fieldtype": "Section Break",
+   "label": "Огноогоор өөрчлөгдөх хувь хэмжээ",
+   "description": "Хуулийн өөрчлөлтийг хүчин төгөлдөр болох огноотой нь бүртгэнэ. Цалингийн хуудасны эхлэх огноонд хүчинтэй хамгийн сүүлийн утгыг дээрх утгын оронд хэрэглэнэ."
+  },
+  {
+   "fieldname": "rate_changes",
+   "fieldtype": "Table",
+   "label": "Хувь хэмжээний өөрчлөлт",
+   "options": "Mongolia Payroll Rate Change"
+  },
+  {
    "fieldname": "labour_section",
    "fieldtype": "Section Break",
    "label": "Хөдөлмөрийн хууль"
@@ -211,7 +225,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-10-07 12:00:00.000000",
+ "modified": "2026-12-13 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Mongolia Payroll",
  "name": "Mongolia Payroll Settings",
